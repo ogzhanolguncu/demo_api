@@ -69,7 +69,7 @@ func main() {
 	http.HandleFunc("GET /counters", listCounters)
 	http.HandleFunc("GET /slow", slow)
 	http.HandleFunc("POST /notes", addNote)
-	http.HandleFunc("GET /notes", countNotes)
+	http.HandleFunc("GET /notes", listNotes)
 	http.HandleFunc("POST /ddl-check", ddlCheck)
 	log.Fatal(http.ListenAndServe(":"+cmp.Or(os.Getenv("PORT"), "8080"), nil))
 }
@@ -260,28 +260,44 @@ func addNote(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	query := "INSERT INTO notes (body) VALUES ($1)"
-	if d.mysql {
-		query = "INSERT INTO notes (body) VALUES (?)"
-	}
-	if _, err := d.db.ExecContext(r.Context(), query, "KEBAP"); err != nil {
+	author := cmp.Or(r.URL.Query().Get("author"), "anonymous")
+	if _, err := d.db.ExecContext(r.Context(), "INSERT INTO notes (body, author) VALUES ($1, $2)", "KEBAP", author); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	countNotes(w, r)
+	listNotes(w, r)
 }
 
-func countNotes(w http.ResponseWriter, r *http.Request) {
+type note struct {
+	Body   string `json:"body"`
+	Author string `json:"author"`
+}
+
+func listNotes(w http.ResponseWriter, r *http.Request) {
 	d, ok := pick(w, r)
 	if !ok {
 		return
 	}
-	var n int64
-	if err := d.db.QueryRowContext(r.Context(), "SELECT count(*) FROM notes").Scan(&n); err != nil {
+	rows, err := d.db.QueryContext(r.Context(), "SELECT body, author FROM notes ORDER BY id DESC LIMIT 5")
+	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"database": d.name, "notes": n})
+	defer rows.Close()
+	notes := []note{}
+	for rows.Next() {
+		var n note
+		if err := rows.Scan(&n.Body, &n.Author); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		notes = append(notes, n)
+	}
+	if err := rows.Err(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"database": d.name, "notes": notes})
 }
 
 // The app's credential must not change the schema; this reports what the
