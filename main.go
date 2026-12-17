@@ -24,7 +24,7 @@ var databases = []database{
 	{name: "postgres", env: "TESTING_FINALS_URL"},
 	{name: "postgres-direct", env: "TESTING_FINALS_UNPOOLED_URL"},
 	{name: "postgres-readonly", env: "TESTING_FINALS_READONLY_URL"},
-	{name: "neki", env: "TEST_NEKI_URL"},
+	{name: "neki", env: "MY_NEKI_DB_URL"},
 	{name: "neki-readonly", env: "TEST_NEKI_READONLY_URL"},
 	{name: "vitess", env: "TEST_VITESS_URL"},
 	{name: "vitess-readonly", env: "TEST_VITESS_READONLY_URL"},
@@ -38,6 +38,14 @@ type database struct {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "migrate" {
+		if err := migrate(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "migration failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	for i := range databases {
 		raw := os.Getenv(databases[i].env)
 		if raw == "" {
