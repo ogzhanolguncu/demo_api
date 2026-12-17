@@ -38,9 +38,13 @@ type database struct {
 }
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == "migrate" {
-		if err := migrate(os.Args[2]); err != nil {
-			fmt.Fprintln(os.Stderr, "migration failed:", err)
+	if len(os.Args) == 3 && (os.Args[1] == "migrate" || os.Args[1] == "demo-reset") {
+		run := migrate
+		if os.Args[1] == "demo-reset" {
+			run = demoReset
+		}
+		if err := run(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, os.Args[1]+" failed:", err)
 			os.Exit(1)
 		}
 		return
@@ -224,9 +228,9 @@ func slow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"database": d.name, "rows": n, "took_ms": time.Since(start).Milliseconds()})
 }
 
-// ?db= one of the names in databases; postgres is the default.
+// ?db= one of the names in databases; neki is the default.
 func pick(w http.ResponseWriter, r *http.Request) (database, bool) {
-	name := cmp.Or(r.URL.Query().Get("db"), "postgres")
+	name := cmp.Or(r.URL.Query().Get("db"), "neki")
 	for _, d := range databases {
 		if d.name != name {
 			continue

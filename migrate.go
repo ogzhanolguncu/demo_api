@@ -84,3 +84,27 @@ func applyMigration(ctx context.Context, db *sql.DB, name string) (bool, error) 
 	fmt.Printf("applied %s in %s\n", name, time.Since(start).Round(time.Millisecond))
 	return true, nil
 }
+
+// demoReset undoes what the demo branches add, so the demo can run again
+func demoReset(envName string) error {
+	db, err := open(os.Getenv(envName))
+	if err != nil {
+		return fmt.Errorf("%s is not a valid URL", envName)
+	}
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+
+	for _, statement := range []string{
+		"ALTER TABLE notes DROP COLUMN IF EXISTS author",
+		"DELETE FROM notes",
+		"DELETE FROM schema_migrations WHERE name NOT IN ('migrations/0001_counters.sql', 'migrations/0002_notes.sql')",
+	} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+		fmt.Println("ok     ", statement)
+	}
+	return nil
+}
